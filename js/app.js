@@ -5,6 +5,8 @@ import {
 import { Sensors, screenAngle } from './sensors.js';
 import { solve, telescopeMatrix, identityParams, describeParams } from './align.js';
 import { Catalog, ChartRenderer, dsoTypeName } from './chart.js';
+import { SCOPES, CAMERAS, presetOptionsHtml } from './equipment.js';
+import { dot, cross, norm } from './astro.js';
 
 const $ = (id) => document.getElementById(id);
 const LS = 'tabletFinder.v1.';
@@ -13,7 +15,8 @@ const save = (k, v) => localStorage.setItem(LS + k, JSON.stringify(v));
 
 const DEFAULTS = {
   lat: 37.5665, lon: 126.978, locSource: 'default', mode: 'absolute', smoothing: 0.85, fov: 60,
-  fl: 650, ep: 25, afov: 52, finder: 6,
+  fl: 650, ep: 25, afov: 52, finder: 6, scope: 'custom', reducer: 1, showEp: true,
+  cam: 'none', sw: 23.5, sh: 15.7, px: 3.76, rotRef: 'screen', rot: 0,
   lines: true, labels: true, dso: true, deep: true, grid: false, eqGrid: false, refraction: true, night: false,
 };
 const S = { ...DEFAULTS, ...load('settings', {}) };
@@ -230,13 +233,13 @@ function loop() {
   const basis = deviceBasis(R);
   const fovCircles = [];
   const tfov = trueFov();
-  if (tfov) fovCircles.push({ deg: tfov, label: `경통 ${fmtAngle(tfov)}` });
+  if (tfov && S.showEp) fovCircles.push({ deg: tfov, label: `접안 ${fmtAngle(tfov)}` });
   if (S.finder) fovCircles.push({ deg: S.finder, label: `파인더 ${S.finder}°`, dash: true, color: S.night ? '#a33' : '#9fb4ff' });
   const tEnu = target && objEnu(target, sk);
   const view = {
     dpr, basis, fovDeg: S.fov, Mj2000: sk.Mj, Mdate: sk.Md, bodies, refraction: S.refraction, night: S.night,
     lines: S.lines, labels: S.labels, dso: S.dso, deep: S.deep, grid: S.grid, eqGrid: S.eqGrid,
-    fovCircles, targetEnu: tEnu, targetLabel: target && objLabel(target), selectedEnu: selected && objEnu(selected, sk),
+    fovCircles, frames: camFrames(basis, sk), targetEnu: tEnu, targetLabel: target && objLabel(target), selectedEnu: selected && objEnu(selected, sk),
   };
   picks = renderer.draw(view);
   frame = { sk, basis, dpr };
@@ -245,7 +248,9 @@ function loop() {
   if (S.mode === 'sim' && sensors.simTrue) {
     const M = sensors.simTrue;
     const sb = { right: [M[0][0], M[1][0], M[2][0]], up: [M[0][1], M[1][1], M[2][1]], fwd: [-M[0][2], -M[1][2], -M[2][2]] };
-    simRenderer.draw({ dpr: 1, basis: sb, fovDeg: Math.max((tfov || 1) * 1.6, 0.3), Mj2000: sk.Mj, Mdate: sk.Md, bodies, refraction: S.refraction, night: S.night, lines: false, labels: true, dso: true, deep: true, fovCircles: tfov ? [{ deg: tfov, label: '' }] : [], magBoost: 1.5 });
+    const cf = camFrames(sb, sk);
+    const camDeg = cf.length ? 2 * Math.atan(Math.hypot(cf[0].tw, cf[0].th)) * R2D : 0;
+    simRenderer.draw({ dpr: 1, basis: sb, frames: cf.map((f) => ({ ...f, label: '' })), fovDeg: Math.max((S.showEp && tfov ? tfov : 0) * 1.6, camDeg * 1.3, 0.3), Mj2000: sk.Mj, Mdate: sk.Md, bodies, refraction: S.refraction, night: S.night, lines: false, labels: true, dso: true, deep: true, fovCircles: tfov && S.showEp ? [{ deg: tfov, label: '' }] : [], magBoost: 1.5 });
   }
   updateHud(sk, basis, tEnu);
 }
@@ -273,8 +278,13 @@ function updateHud(sk, basis, tEnu) {
     const [ta, tz] = enuToAltAz(tEnu);
     let dz = ((tz - az + 540) % 360) - 180, da = ta - alt;
     const tfov = trueFov();
-    const inView = tfov && d < tfov / 2;
-    $('g-name').textContent = (inView ? '✅ 경통 시야 안: ' : '🎯 ') + objLabel(target);
+    const cf = camFrames(basis, sk)[0];
+    let inView = false, where = '경통 시야';
+    if (cf) {
+      const z = dot(tEnu, cf.fwd);
+      inView = z > 0 && Math.abs(dot(tEnu, cf.a) / z) < cf.tw && Math.abs(dot(tEnu, cf.b) / z) < cf.th; where = '카메라 화면';
+    } else if (tfov) inView = d < tfov / 2;
+    $('g-name').textContent = (inView ? `✅ ${where} 안: ` : '🎯 ') + objLabel(target);
     $('g-dist').textContent = fmtAngle(d);
     // 화면 기준 방향
     const c = renderer.camOfEnu ? renderer.camOfEnu(tEnu) : null;
@@ -284,7 +294,43 @@ function updateHud(sk, basis, tEnu) {
   } else g.classList.add('hidden');
 }
 
-const trueFov = () => (S.fl > 0 && S.ep > 0 && S.afov > 0 ? S.afov / (S.fl / S.ep) : 0);
+const effFl = () => S.fl * (S.reducer > 0 ? S.reducer : 1);
+const trueFov = () => (effFl() > 0 && S.ep > 0 && S.afov > 0 ? S.afov / (effFl() / S.ep) : 0);
+
+/** 현재 카메라(센서 크기·화소) — 사용 안 함이면 null */
+function camera() {
+  if (S.cam === 'none') return null;
+  if (S.cam === 'custom') return S.sw > 0 && S.sh > 0 ? { name: '사용자 카메라', w: S.sw, h: S.sh, px: S.px } : null;
+  return CAMERAS.find((c) => c.id === S.cam) || null;
+}
+
+/**
+ * 카메라 시야 네모: 중심 = 경통 방향. tw/th = 반화각의 tan (직선 투영).
+ * a = 센서 가로(오른쪽) 축, b = 센서 세로(위쪽) 축 (둘 다 ENU 벡터).
+ */
+function camFrames(basis, sk) {
+  const cam = camera(); const f = effFl();
+  if (!cam || !(f > 0)) return [];
+  const tw = cam.w / 2 / f, th = cam.h / 2 / f;
+  if (tw > 5 || th > 5) return [];
+  const fwd = basis.fwd, r = (S.rot || 0) * D2R;
+  let b;
+  if (S.rotRef === 'pa') {
+    const ncp = mv(sk.Md, [0, 0, 1]);
+    const k = dot(ncp, fwd);
+    let north = [ncp[0] - k * fwd[0], ncp[1] - k * fwd[1], ncp[2] - k * fwd[2]];
+    if (Math.hypot(...north) < 1e-6) north = basis.up; // 천극을 정확히 볼 때
+    north = norm(north);
+    const east = cross(north, fwd); // 하늘을 안쪽에서 볼 때 북쪽이 위면 동쪽은 왼쪽
+    b = [0, 1, 2].map((i) => north[i] * Math.cos(r) + east[i] * Math.sin(r));
+  } else {
+    // 화면 기준: 양수 = 시계 방향 회전
+    b = [0, 1, 2].map((i) => basis.up[i] * Math.cos(r) + basis.right[i] * Math.sin(r));
+  }
+  const a = cross(fwd, b);
+  const wDeg = 2 * Math.atan(tw) * R2D, hDeg = 2 * Math.atan(th) * R2D;
+  return [{ tw, th, a, b, fwd, label: `${cam.name.replace(/ \(.*\)$/, '')} ${fmtAngle(wDeg)} × ${fmtAngle(hDeg)}` }];
+}
 
 // ---------------- 입력 (탭, 핀치, 드래그) ----------------
 const pointers = new Map();
@@ -334,6 +380,13 @@ addEventListener('keydown', (e) => {
   if (e.key === '+' || e.key === '=') setFov(S.fov / 1.4);
   if (e.key === '-') setFov(S.fov * 1.4);
 });
+
+/** 카메라 화각이 잘 보이도록 성도 배율 조정 (FOV 숫자를 누르면 실행) */
+function fitFovToCamera(fromLabel) {
+  const cam = camera(); const f = effFl();
+  if (!cam || !(f > 0)) { if (fromLabel) toast('설정에서 카메라를 고르면 화각에 맞춰 확대합니다'); return; }
+  setFov(Math.max(2 * Math.atan(cam.w / 2 / f), 2 * Math.atan(cam.h / 2 / f)) * R2D * 3);
+}
 
 function setFov(f) {
   S.fov = Math.max(0.5, Math.min(150, f));
@@ -442,6 +495,8 @@ function bindUI() {
     const ra = parseRA($('ps-ra').value), dec = parseDec($('ps-dec').value);
     if (!isFinite(ra) || !isFinite(dec) || Math.abs(dec) > 90) { toast('좌표를 읽을 수 없습니다 (예: 18h 36m 56s / +38 47 01)', true); syncPressT = 0; return; }
     doSync({ kind: 'coord', ra: ((ra % 360) + 360) % 360, dec, label: `솔빙 ${fmtRA(ra)} ${fmtDec(dec)}` }, syncPressT || performance.now());
+    const pa = parseFloat($('ps-pa').value);
+    if (isFinite(pa)) { S.rotRef = 'pa'; S.rot = ((pa % 360) + 360) % 360; saveSettings(); applySettingsToUI(); }
     syncPressT = 0;
   };
   $('sync-list').onclick = (e) => { const b = e.target.closest('[data-del]'); if (!b) return; syncs.splice(+b.dataset.del, 1); refit(); };
@@ -449,17 +504,26 @@ function bindUI() {
   $('sync-clear').onclick = () => { if (!syncs.length || confirm('모든 동기화를 지울까요?')) { syncs = []; params = identityParams(); refit(); } };
 
   // 설정
+  const chk = (id, key, after) => { $(id).onchange = () => { S[key] = $(id).checked; saveSettings(); after && after(); }; };
   $('set-gps').onclick = () => requestGPS(false);
   const num = (id, key, after) => { $(id).onchange = () => { const v = parseFloat($(id).value); if (isFinite(v)) { S[key] = v; if (key === 'lat' || key === 'lon') S.locSource = 'manual'; saveSettings(); applySettingsToUI(); after && after(); } }; };
   num('set-lat', 'lat', () => { bodiesT = 0; }); num('set-lon', 'lon', () => { bodiesT = 0; });
-  num('set-fl', 'fl'); num('set-ep', 'ep'); num('set-afov', 'afov'); num('set-finder', 'finder');
+  $('set-scope').innerHTML = presetOptionsHtml(SCOPES);
+  $('set-cam').innerHTML = presetOptionsHtml(CAMERAS);
+  $('set-scope').onchange = () => { S.scope = $('set-scope').value; const p = SCOPES.find((x) => x.id === S.scope); if (p && p.fl) S.fl = p.fl; saveSettings(); applySettingsToUI(); };
+  $('set-cam').onchange = () => { S.cam = $('set-cam').value; saveSettings(); applySettingsToUI(); if (camera()) fitFovToCamera(); };
+  $('set-rotref').onchange = () => { S.rotRef = $('set-rotref').value; saveSettings(); };
+  num('set-reducer', 'reducer'); num('set-rot', 'rot');
+  num('set-sw', 'sw'); num('set-sh', 'sh'); num('set-px', 'px');
+  $('fov-label').onclick = () => fitFovToCamera(true);
+  chk('opt-ep', 'showEp');
+  num('set-fl', 'fl', () => { S.scope = 'custom'; saveSettings(); applySettingsToUI(); }); num('set-ep', 'ep'); num('set-afov', 'afov'); num('set-finder', 'finder');
   document.querySelectorAll('input[name=mode]').forEach((r) => (r.onchange = async () => {
     if (r.value !== 'sim') { try { await sensors.requestPermission(); } catch (e) { toast(e.message, true); } }
     setMode(r.value); toast('센서 모드 변경 — 동기화가 초기화되었습니다');
   }));
   $('set-compass').onclick = () => { sensors.recalibrateCompass(); toast('나침반 기준을 다시 잡는 중… 잠시 가만히 두세요'); };
   $('set-smooth').oninput = () => { S.smoothing = +$('set-smooth').value; sensors.smoothing = S.smoothing; $('smooth-val').textContent = S.smoothing.toFixed(2); saveSettings(); };
-  const chk = (id, key, after) => { $(id).onchange = () => { S[key] = $(id).checked; saveSettings(); after && after(); }; };
   chk('opt-lines', 'lines'); chk('opt-labels', 'labels'); chk('opt-dso', 'dso'); chk('opt-grid', 'grid'); chk('opt-eqgrid', 'eqGrid');
   chk('opt-refr', 'refraction'); chk('opt-deep', 'deep', () => S.deep && loadDeep());
 }
@@ -471,7 +535,23 @@ function applySettingsToUI() {
   $('set-smooth').value = S.smoothing; $('smooth-val').textContent = (+S.smoothing).toFixed(2);
   $('set-fl').value = S.fl; $('set-ep').value = S.ep; $('set-afov').value = S.afov; $('set-finder').value = S.finder;
   const tf = trueFov();
-  $('tfov-info').textContent = tf ? `배율 ${(S.fl / S.ep).toFixed(0)}× · 실시야 ${fmtAngle(tf)} (성도 중앙의 노란 원)` : '';
+  $('tfov-info').textContent = tf ? `배율 ${(effFl() / S.ep).toFixed(0)}× · 실시야 ${fmtAngle(tf)} (성도 중앙의 노란 원)` : '';
+  $('set-scope').value = S.scope; $('set-reducer').value = S.reducer; $('set-cam').value = S.cam;
+  $('set-rotref').value = S.rotRef; $('set-rot').value = S.rot; $('opt-ep').checked = S.showEp;
+  const cam = camera(), preset = CAMERAS.find((c) => c.id === S.cam);
+  $('cam-custom').classList.toggle('hidden', S.cam === 'none');
+  ['set-sw', 'set-sh', 'set-px'].forEach((id) => ($(id).disabled = S.cam !== 'custom'));
+  const shown = S.cam === 'custom' ? { w: S.sw, h: S.sh, px: S.px } : preset || {};
+  $('set-sw').value = shown.w ?? ''; $('set-sh').value = shown.h ?? ''; $('set-px').value = shown.px ?? '';
+  const f = effFl(), sc = SCOPES.find((x) => x.id === S.scope);
+  if (cam && f > 0) {
+    const wD = 2 * Math.atan(cam.w / 2 / f) * R2D, hD = 2 * Math.atan(cam.h / 2 / f) * R2D;
+    const scale = cam.px ? 206.265 * cam.px / f : null;
+    $('cam-info').innerHTML = `카메라 시야 <b>${fmtAngle(wD)} × ${fmtAngle(hD)}</b> (대각 ${fmtAngle(2 * Math.atan(Math.hypot(cam.w, cam.h) / 2 / f) * R2D)})` +
+      `<br>유효 초점거리 ${f.toFixed(0)}mm${sc && sc.ap ? ` · f/${(f / sc.ap).toFixed(1)}` : ''}` +
+      (scale ? ` · 화소 배율 <b>${scale.toFixed(2)}″/px</b>` : '') +
+      `<div class="hint">성도 중앙의 분홍 네모, ▲ 표시가 센서 위쪽입니다. 솔빙 결과의 회전각(PA)을 넣으면 실제 사진과 같은 방향으로 맞춰집니다.</div>`;
+  } else $('cam-info').textContent = S.cam === 'none' ? '카메라를 고르면 성도 중앙에 촬영 화각이 네모로 표시됩니다.' : '센서 크기와 초점거리를 입력하세요.';
   $('opt-lines').checked = S.lines; $('opt-labels').checked = S.labels; $('opt-dso').checked = S.dso; $('opt-deep').checked = S.deep;
   $('opt-grid').checked = S.grid; $('opt-eqgrid').checked = S.eqGrid; $('opt-refr').checked = S.refraction;
   document.body.classList.toggle('night', S.night);

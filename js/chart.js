@@ -82,8 +82,8 @@ export class ChartRenderer {
     ctx.fillStyle = night ? '#000' : '#05070f';
     ctx.fillRect(0, 0, W, H);
     const pal = night
-      ? { line: 'rgba(160,30,30,0.55)', grid: 'rgba(120,20,20,0.45)', eq: 'rgba(140,30,30,0.5)', text: '#c33', dim: '#922', ground: 'rgba(25,4,4,0.82)', horizon: '#a22', fov: '#f44', target: '#f55' }
-      : { line: 'rgba(90,140,220,0.45)', grid: 'rgba(80,120,90,0.35)', eq: 'rgba(200,120,60,0.35)', text: '#cfe0ff', dim: '#7f8fae', ground: 'rgba(16,24,14,0.80)', horizon: '#5d8a4c', fov: '#ffcf4a', target: '#4cff9a' };
+      ? { line: 'rgba(160,30,30,0.55)', grid: 'rgba(120,20,20,0.45)', eq: 'rgba(140,30,30,0.5)', text: '#c33', dim: '#922', ground: 'rgba(25,4,4,0.82)', horizon: '#a22', fov: '#f44', target: '#f55', cam: '#ff5050' }
+      : { line: 'rgba(90,140,220,0.45)', grid: 'rgba(80,120,90,0.35)', eq: 'rgba(200,120,60,0.35)', text: '#cfe0ff', dim: '#7f8fae', ground: 'rgba(16,24,14,0.80)', horizon: '#5d8a4c', fov: '#ffcf4a', target: '#4cff9a', cam: '#ff7ad9' };
 
     ctx.lineWidth = 1 * dpr;
     const polyline = (pts, color, width = 1) => {
@@ -254,6 +254,43 @@ export class ChartRenderer {
       ctx.fillStyle = f.color || pal.fov; ctx.font = `${11 * dpr}px system-ui`;
       ctx.fillText(f.label, cx0 + r * 0.72 + 4 * dpr, cy0 - r * 0.72 - 4 * dpr);
     }
+    // 카메라 센서 시야 (직사각형). 카메라는 직선 투영이므로 접평면에서 네모를 만들고
+    // 각 변을 잘게 나눠 평사도법으로 그린다 (넓은 화각에서 살짝 휘어 보이는 것이 정상).
+    for (const f of view.frames || []) {
+      const { tw, th, a, b, fwd } = f;
+      const dirOf = (s, t) => {
+        const v = [fwd[0] + s * tw * a[0] + t * th * b[0], fwd[1] + s * tw * a[1] + t * th * b[1], fwd[2] + s * tw * a[2] + t * th * b[2]];
+        const l = Math.hypot(v[0], v[1], v[2]); return camOfEnu([v[0] / l, v[1] / l, v[2] / l]);
+      };
+      const pt = (s, t) => { const c = dirOf(s, t); return c[2] > -0.9 ? proj(c[0], c[1], c[2]) : null; };
+      const N = 16, edge = [];
+      for (let i = 0; i <= N; i++) edge.push(pt(-1 + 2 * i / N, 1));
+      for (let i = 1; i <= N; i++) edge.push(pt(1, 1 - 2 * i / N));
+      for (let i = 1; i <= N; i++) edge.push(pt(1 - 2 * i / N, -1));
+      for (let i = 1; i <= N; i++) edge.push(pt(-1, -1 + 2 * i / N));
+      if (edge.some((p) => !p)) continue;
+      const span = Math.hypot(edge[0][0] - edge[2 * N][0], edge[0][1] - edge[2 * N][1]);
+      if (span < 4 * dpr) continue;
+      const color = f.color || pal.cam;
+      ctx.strokeStyle = color; ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); edge.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = color.startsWith('#') ? color + '14' : 'rgba(255,120,200,0.08)'; ctx.fill();
+      // 위쪽 표시(삼각형): 센서 '위' 방향
+      const m = pt(0, 1), m2 = pt(0, 1 + 0.12 * Math.min(1, tw / th));
+      if (m && m2) {
+        const dx = m2[0] - m[0], dy = m2[1] - m[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, sz = 7 * dpr;
+        ctx.beginPath(); ctx.moveTo(m[0] + ux * sz * 1.4, m[1] + uy * sz * 1.4); ctx.lineTo(m[0] - uy * sz, m[1] + ux * sz); ctx.lineTo(m[0] + uy * sz, m[1] - ux * sz); ctx.closePath();
+        ctx.fillStyle = color; ctx.fill();
+      }
+      if (f.label) {
+        // 네모 아래쪽에 라벨 (위쪽의 접안·파인더 라벨과 겹치지 않게)
+        const bt = edge.reduce((q, p) => (p[1] > q[1] ? p : q), edge[0]);
+        ctx.font = `bold ${11 * dpr}px system-ui`; ctx.fillStyle = color;
+        const tw2 = ctx.measureText(f.label).width;
+        ctx.fillText(f.label, Math.min(W - tw2 - 4 * dpr, Math.max(4 * dpr, bt[0] - tw2 / 2)), Math.min(H - 90 * dpr, bt[1] + 16 * dpr));
+      }
+    }
+
     ctx.strokeStyle = pal.fov; ctx.lineWidth = 1 * dpr;
     const g = 10 * dpr, gg = 3 * dpr;
     ctx.beginPath(); ctx.moveTo(cx0 - g, cy0); ctx.lineTo(cx0 - gg, cy0); ctx.moveTo(cx0 + gg, cy0); ctx.lineTo(cx0 + g, cy0);

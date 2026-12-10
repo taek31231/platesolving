@@ -84,6 +84,9 @@
     <input id="ps-ra" placeholder="적경  예: 18h 36m 56s">
     <input id="ps-dec" placeholder="적위  예: +38 47 01">
   </div>
+  <div class="row">
+    <input id="ps-pa" placeholder="회전각 PA (선택)  예: 92.3 — 넣으면 카메라 네모를 이 각도로 돌립니다">
+  </div>
   <button id="ps-sync" class="btn primary">이 좌표가 경통 중앙 → 동기화</button>
   <div class="row" style="margin-top:12px">
     <button id="sync-undo" class="btn">마지막 동기화 취소</button>
@@ -111,15 +114,38 @@
   <button id="set-compass" class="btn">나침반 기준 다시 잡기 (iOS)</button>
   <label>센서 평활화 <input id="set-smooth" type="range" min="0" max="0.97" step="0.01"> <span id="smooth-val"></span></label>
 
-  <h4>망원경 시야</h4>
+  <h4>경통 / 렌즈</h4>
+  <label>모델 <select id="set-scope"></select></label>
   <div class="row">
-    <label>망원경 초점거리 (mm) <input id="set-fl" type="number"></label>
-    <label>접안렌즈 (mm) <input id="set-ep" type="number"></label>
-    <label>접안렌즈 겉보기시야 (°) <input id="set-afov" type="number"></label>
+    <label>초점거리 (mm) <input id="set-fl" type="number"></label>
+    <label>리듀서·바로우 배율 <input id="set-reducer" type="number" step="0.05" min="0.2" max="5"></label>
+  </div>
+  <div class="hint">예: 0.8× 리듀서 → 0.8, 2× 바로우 → 2. 직접 입력한 초점거리에 곱해집니다.</div>
+
+  <h4>카메라 시야 (네모칸)</h4>
+  <label>카메라 모델 <select id="set-cam"></select></label>
+  <div class="row" id="cam-custom">
+    <label>센서 가로 (mm) <input id="set-sw" type="number" step="0.1"></label>
+    <label>센서 세로 (mm) <input id="set-sh" type="number" step="0.1"></label>
+    <label>화소 (µm) <input id="set-px" type="number" step="0.01"></label>
   </div>
   <div class="row">
+    <label>회전 기준
+      <select id="set-rotref">
+        <option value="screen">화면 기준 (태블릿 위쪽 = 0°)</option>
+        <option value="pa">천구 북쪽 기준 (솔빙 PA, 북→동)</option>
+      </select></label>
+    <label>회전각 (°) <input id="set-rot" type="number" step="1"></label>
+  </div>
+  <div id="cam-info" class="box"></div>
+
+  <h4>접안렌즈 / 파인더 (원)</h4>
+  <div class="row">
+    <label>접안렌즈 (mm) <input id="set-ep" type="number"></label>
+    <label>겉보기시야 (°) <input id="set-afov" type="number"></label>
     <label>파인더 시야 (°) <input id="set-finder" type="number" step="0.5"></label>
   </div>
+  <label class="radio"><input type="checkbox" id="opt-ep"> 접안렌즈 시야원 표시</label>
   <div id="tfov-info" class="hint"></div>
 
   <h4>표시</h4>
