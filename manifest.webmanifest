@@ -1,0 +1,9 @@
+{
+  "name": "태블릿 가이드경",
+  "short_name": "가이드경",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#05070f",
+  "theme_color": "#05070f",
+  "icons": []
+}

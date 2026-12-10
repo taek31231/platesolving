@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<title>태블릿 가이드경 — Push-To 성도</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<!-- 상단 상태 -->
+<div id="hud-top" class="hud">
+  <div id="hud-point"><b>경통</b> <span id="h-altaz">–</span><br><span id="h-radec" class="dim">–</span></div>
+  <div id="hud-status">
+    <span id="s-sensor" class="pill">센서 –</span>
+    <span id="s-sync" class="pill warn">미동기화</span>
+    <span id="s-jitter" class="pill">흔들림 –</span>
+  </div>
+</div>
+
+<!-- 목표 안내 -->
+<div id="guide" class="hud hidden">
+  <div id="g-name"></div>
+  <div id="g-dist"></div>
+  <div id="g-detail" class="dim"></div>
+</div>
+
+<!-- 시뮬레이션: 가상 경통 시야 -->
+<div id="sim-inset" class="hidden">
+  <canvas id="sim-canvas" width="360" height="360"></canvas>
+  <div class="cap">가상 경통 시야 (시뮬레이션)</div>
+</div>
+
+<!-- 하단 툴바 -->
+<div id="toolbar">
+  <button data-act="search" title="천체 검색">🔍<span>검색</span></button>
+  <button data-act="sync" title="동기화">🎯<span>동기화</span></button>
+  <button data-act="zoomout" title="넓게">➖<span>넓게</span></button>
+  <div id="fov-label">60°</div>
+  <button data-act="zoomin" title="좁게">➕<span>좁게</span></button>
+  <button data-act="night" title="야간(적색) 모드">🔴<span>야간</span></button>
+  <button data-act="settings" title="설정">⚙️<span>설정</span></button>
+</div>
+
+<!-- 선택 천체 카드 -->
+<div id="card" class="panel hidden">
+  <button class="close" data-close="card">✕</button>
+  <div id="c-title"></div>
+  <div id="c-sub" class="dim"></div>
+  <table id="c-table"></table>
+  <div class="row">
+    <button id="c-target" class="btn">목표로 설정</button>
+    <button id="c-sync" class="btn primary">⊕ 경통 중앙에 보임 → 동기화</button>
+  </div>
+  <div class="hint">동기화 버튼은 누르기 직전 약 1초간의 센서 평균을 씁니다. 버튼을 누를 때의 흔들림은 반영되지 않습니다.</div>
+</div>
+
+<!-- 검색 -->
+<div id="search" class="panel hidden">
+  <button class="close" data-close="search">✕</button>
+  <h3>천체 검색</h3>
+  <input id="q" type="search" placeholder="예: 베가, Vega, M31, α Lyr, 목성, HIP 91262" autocomplete="off">
+  <div id="results"></div>
+</div>
+
+<!-- 동기화 패널 -->
+<div id="syncpanel" class="panel hidden">
+  <button class="close" data-close="syncpanel">✕</button>
+  <h3>경통 ↔ 태블릿 동기화</h3>
+  <ol class="steps">
+    <li>경통으로 밝은 별 하나를 시야 중앙에 넣습니다 (눈으로 또는 플레이트 솔빙).</li>
+    <li>성도에서 그 별을 탭하고 <b>동기화</b>를 누릅니다. 또는 아래에 솔빙 좌표를 넣습니다.</li>
+    <li>하늘의 다른 쪽(가급적 방위 90° 이상 떨어진 곳) 별로 한두 번 더 동기화하면 볼헤드 장착 오차까지 같이 보정됩니다.</li>
+  </ol>
+  <div id="sync-params" class="box"></div>
+  <div id="sync-list"></div>
+  <h4>좌표로 동기화 (플레이트 솔빙 결과, J2000)</h4>
+  <div class="row">
+    <input id="ps-ra" placeholder="적경  예: 18h 36m 56s">
+    <input id="ps-dec" placeholder="적위  예: +38 47 01">
+  </div>
+  <button id="ps-sync" class="btn primary">이 좌표가 경통 중앙 → 동기화</button>
+  <div class="row" style="margin-top:12px">
+    <button id="sync-undo" class="btn">마지막 동기화 취소</button>
+    <button id="sync-clear" class="btn danger">모두 지우기</button>
+  </div>
+</div>
+
+<!-- 설정 -->
+<div id="settings" class="panel hidden">
+  <button class="close" data-close="settings">✕</button>
+  <h3>설정</h3>
+  <h4>관측 위치</h4>
+  <div class="row">
+    <label>위도 <input id="set-lat" type="number" step="0.0001"></label>
+    <label>경도 <input id="set-lon" type="number" step="0.0001"></label>
+    <button id="set-gps" class="btn">📍 GPS</button>
+  </div>
+  <div id="loc-info" class="hint"></div>
+
+  <h4>센서 모드</h4>
+  <label class="radio"><input type="radio" name="mode" value="absolute"> 나침반 사용 (절대 방위) — 동기화 전에도 대략 맞음, 금속 경통 근처에서 흔들릴 수 있음</label>
+  <label class="radio"><input type="radio" name="mode" value="relative"> 자이로만 사용 (상대 방위) — 금속 간섭 없음, 동기화 필수, 시간이 지나면 천천히 드리프트</label>
+  <label class="radio"><input type="radio" name="mode" value="sim"> 시뮬레이션 (PC에서 드래그로 시험)</label>
+  <div class="hint">모드를 바꾸면 동기화가 초기화됩니다.</div>
+  <button id="set-compass" class="btn">나침반 기준 다시 잡기 (iOS)</button>
+  <label>센서 평활화 <input id="set-smooth" type="range" min="0" max="0.97" step="0.01"> <span id="smooth-val"></span></label>
+
+  <h4>망원경 시야</h4>
+  <div class="row">
+    <label>망원경 초점거리 (mm) <input id="set-fl" type="number"></label>
+    <label>접안렌즈 (mm) <input id="set-ep" type="number"></label>
+    <label>접안렌즈 겉보기시야 (°) <input id="set-afov" type="number"></label>
+  </div>
+  <div class="row">
+    <label>파인더 시야 (°) <input id="set-finder" type="number" step="0.5"></label>
+  </div>
+  <div id="tfov-info" class="hint"></div>
+
+  <h4>표시</h4>
+  <div class="checks">
+    <label><input type="checkbox" id="opt-lines"> 별자리 선</label>
+    <label><input type="checkbox" id="opt-labels"> 이름</label>
+    <label><input type="checkbox" id="opt-dso"> 메시에 천체</label>
+    <label><input type="checkbox" id="opt-deep"> 8등급까지 별 (좁은 시야)</label>
+    <label><input type="checkbox" id="opt-grid"> 고도·방위 격자</label>
+    <label><input type="checkbox" id="opt-eqgrid"> 적경·적위 격자</label>
+    <label><input type="checkbox" id="opt-refr"> 대기차 보정</label>
+  </div>
+  <div class="hint">데이터: d3-celestial (Olaf Frohn, BSD-3) — Hipparcos 기반 별 목록, 별자리선, 메시에 목록.</div>
+</div>
+
+<!-- 시작 화면 -->
+<div id="start" class="overlay">
+  <div class="startbox">
+    <h1>태블릿 가이드경</h1>
+    <p>볼헤드로 경통에 고정한 태블릿/폰이 가리키는 방향의 성도를 실시간으로 보여주고,
+      경통과 한 번 <b>동기화</b>하면 그 뒤로는 성도 중앙 = 경통 시야가 되도록 맞춰 줍니다.</p>
+    <ol>
+      <li>태블릿 <b>뒷면(카메라 쪽)</b>이 경통과 같은 방향을 보도록 볼헤드로 고정하세요.</li>
+      <li>시작을 누르고 위치·방향 센서 권한을 허용하세요.</li>
+      <li>경통에 별을 넣고, 성도에서 그 별을 탭 → <b>동기화</b>.</li>
+      <li>이후에는 찾고 싶은 천체를 검색 → 화살표를 따라 경통을 움직이면 됩니다.</li>
+    </ol>
+    <div id="secure-warn" class="warnbox hidden">⚠️ 이 페이지는 HTTPS가 아니라서 방향·위치 센서가 막힐 수 있습니다. GitHub Pages 같은 HTTPS 주소로 여세요.</div>
+    <button id="start-sensor" class="btn primary big">📱 센서로 시작</button>
+    <button id="start-sim" class="btn big">🖥️ 시뮬레이션으로 시작 (PC)</button>
+    <div id="start-err" class="warnbox hidden"></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="redfilter"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

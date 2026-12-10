@@ -1,0 +1,73 @@
+:root { --bg: rgba(10, 14, 28, 0.88); --fg: #dfe8ff; --dim: #8a98b8; --acc: #4cff9a; --warn: #ffb347; --line: rgba(140, 160, 220, 0.25); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; overscroll-behavior: none; }
+#sky { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; display: block; }
+.hidden { display: none !important; }
+.dim { color: var(--dim); }
+
+.hud { position: fixed; z-index: 5; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#hud-top { top: env(safe-area-inset-top, 0); left: 0; right: 0; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: clamp(11px, 2.6vw, 13px); background: linear-gradient(#05070fdd, #05070f00); }
+#hud-status { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-content: flex-start; }
+.pill { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: #0b1226aa; white-space: nowrap; }
+.pill.ok { border-color: #2f8f5c; color: var(--acc); }
+.pill.warn { border-color: #8f6a2f; color: var(--warn); }
+.pill.bad { border-color: #8f2f2f; color: #ff6b6b; }
+
+#guide { left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom, 0)); text-align: center; background: #0b1226cc; border: 1px solid #2f8f5c; border-radius: 12px; padding: 6px 14px; }
+#g-name { color: var(--acc); font-weight: 700; }
+#g-dist { font-size: 22px; font-weight: 700; }
+
+#toolbar { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0)); display: flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 5px; }
+#toolbar button { background: none; border: 0; color: var(--fg); font-size: 20px; padding: 4px 9px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; min-width: 52px; cursor: pointer; }
+#toolbar button span { font-size: 10px; color: var(--dim); }
+#toolbar button:active { background: #ffffff18; }
+#fov-label { min-width: 48px; text-align: center; font-weight: 700; }
+
+.panel { position: fixed; z-index: 10; right: 10px; top: 60px; max-height: calc(100vh - 150px); overflow: auto; width: min(430px, calc(100vw - 20px)); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; backdrop-filter: blur(6px); }
+#card { top: auto; bottom: calc(80px + env(safe-area-inset-bottom, 0)); }
+.panel h3 { margin: 0 0 10px; }
+.panel h4 { margin: 16px 0 6px; color: var(--dim); font-size: 13px; }
+.close { position: absolute; right: 8px; top: 6px; background: none; border: 0; color: var(--dim); font-size: 18px; cursor: pointer; }
+#c-title { font-size: 19px; font-weight: 700; padding-right: 24px; }
+#c-table { width: 100%; margin: 8px 0; font-size: 13px; border-collapse: collapse; }
+#c-table td { padding: 2px 0; }
+#c-table td:first-child { color: var(--dim); width: 34%; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.row > * { flex: 1 1 auto; }
+.btn { background: #1a2442; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 14px; cursor: pointer; }
+.btn.primary { background: #145c3a; border-color: #2f8f5c; }
+.btn.danger { background: #4a1820; border-color: #8f2f2f; }
+.btn.big { display: block; width: 100%; padding: 14px; font-size: 16px; margin-top: 10px; }
+.btn:active { filter: brightness(1.3); }
+input[type=number], input[type=search], input:not([type]) { width: 100%; background: #0b1226; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 15px; }
+label { display: block; font-size: 12px; color: var(--dim); margin: 4px 0; }
+label.radio { font-size: 13px; color: var(--fg); margin: 6px 0; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+.checks label { color: var(--fg); font-size: 13px; }
+.hint { font-size: 12px; color: var(--dim); margin-top: 6px; }
+.box { background: #0b1226; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
+.steps { padding-left: 18px; margin: 0; font-size: 13px; }
+#results { margin-top: 8px; }
+.res { padding: 8px 6px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.res:active { background: #ffffff12; }
+.res .alt { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.syncitem { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.syncitem button { background: none; border: 0; color: #ff6b6b; font-size: 16px; cursor: pointer; }
+
+.overlay { position: fixed; inset: 0; z-index: 20; background: radial-gradient(circle at 50% 30%, #13204a, #05070f 70%); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.startbox { max-width: 520px; }
+.startbox h1 { margin: 0 0 8px; font-size: 26px; }
+.startbox ol { padding-left: 20px; }
+.warnbox { background: #3a2a10; border: 1px solid #8f6a2f; border-radius: 10px; padding: 8px 10px; margin: 10px 0; color: #ffd9a0; font-size: 13px; }
+
+#sim-inset { position: fixed; z-index: 5; left: 10px; bottom: calc(80px + env(safe-area-inset-bottom, 0)); width: 180px; text-align: center; pointer-events: none; }
+#sim-canvas { width: 180px; height: 180px; border-radius: 50%; border: 2px solid #ffcf4a; background: #000; }
+#sim-inset .cap { font-size: 11px; color: var(--dim); }
+
+#toast { position: fixed; z-index: 30; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom, 0)); transform: translateX(-50%); background: #145c3aee; border: 1px solid #2f8f5c; border-radius: 10px; padding: 8px 14px; max-width: 90vw; text-align: center; }
+#toast.err { background: #5a1a20ee; border-color: #8f2f2f; }
+
+/* 야간 모드: 화면 전체를 적색으로 (눈의 암적응 보호) */
+#redfilter { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: #ff0000; mix-blend-mode: multiply; display: none; }
+body.night #redfilter { display: block; }
+body.night { --fg: #ff6a6a; --dim: #b44; --acc: #ff4a4a; --warn: #ff4a4a; }
